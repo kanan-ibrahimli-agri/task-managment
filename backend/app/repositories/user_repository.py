@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.user import User
@@ -9,10 +10,15 @@ class UserRepository:
         return db.query(User).filter(User.email == email).first()
 
     def create(self, db: Session, user: User):
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-        return user
+        try:
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+            return user
+
+        except IntegrityError:
+            db.rollback()
+            raise
 
     def get_by_id(self, db: Session, user_id: int):
         return db.query(User).filter(User.id == user_id).first()

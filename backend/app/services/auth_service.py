@@ -1,4 +1,5 @@
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth import create_access_token
@@ -16,17 +17,17 @@ class AuthService:
     def register(
         self,
         db: Session,
-        request: RegisterRequest
+        request: RegisterRequest,
     ):
         existing_user = self.user_repository.get_by_email(
             db,
-            request.email
+            request.email,
         )
 
         if existing_user:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Email already exists"
+                detail="Email already exists",
             )
 
         hashed_password = hash_password(
@@ -35,37 +36,44 @@ class AuthService:
 
         user = User(
             email=request.email,
-            password_hash=hashed_password
+            password_hash=hashed_password,
         )
 
-        return self.user_repository.create(
-            db,
-            user
-        )
+        try:
+            return self.user_repository.create(
+                db,
+                user,
+            )
+
+        except IntegrityError:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Email already exists",
+            )
 
     def login(
         self,
         db: Session,
-        request: LoginRequest
+        request: LoginRequest,
     ):
         user = self.user_repository.get_by_email(
             db,
-            request.email
+            request.email,
         )
 
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password"
+                detail="Invalid email or password",
             )
 
         if not verify_password(
             request.password,
-            user.password_hash
+            user.password_hash,
         ):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password"
+                detail="Invalid email or password",
             )
 
         access_token = create_access_token(
@@ -76,5 +84,5 @@ class AuthService:
 
         return {
             "access_token": access_token,
-            "token_type": "bearer"
+            "token_type": "bearer",
         }
